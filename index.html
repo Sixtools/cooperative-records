@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cooperative records</title>
+<meta name="claude:search" content="A cooperative society ledger. Add members, record contributions, loans and repayments, and see balances and each member’s history.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--ink:#10261f;--mut:#566b63;--line:#cfddd6;--acc:#0b6b50;--on:#fff;--bad:#a3321f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a16;--card:#15251f;--ink:#e6f1ec;--mut:#9db4aa;--line:#2b423a;--acc:#5ed0a8;--on:#06231a;--bad:#ff9b88;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1a16;--card:#15251f;--ink:#e6f1ec;--mut:#9db4aa;--line:#2b423a;--acc:#5ed0a8;--on:#06231a;--bad:#ff9b88;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font:700 1.7rem Georgia,serif;margin:.3rem 0}
+input,select,button{font:inherit;padding:.6rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
+button{background:var(--acc);color:var(--on);border:0;font-weight:600}
+form{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}form>*{flex:1 1 8rem}
+details{background:var(--card);border-bottom:1px solid var(--line);padding:.7rem}
+summary{cursor:pointer}
+dl{display:grid;grid-template-columns:1fr auto;gap:.2rem;margin:.6rem 0;font-variant-numeric:tabular-nums}dd{margin:0;text-align:right}
+.mut{color:var(--mut)}.bad{color:var(--bad)}ul{padding-left:1.1rem}
+</style>
+<main>
+<h1>Cooperative records</h1>
+<p class="mut" id="msg">Loading records…</p>
+<dl id="tot"></dl>
+<form id="add"><input id="name" required maxlength="80" placeholder="New cooperator’s name" aria-label="Name"><button>Add cooperator</button></form>
+<input id="q" placeholder="Search by name" aria-label="Search" style="width:100%">
+<div id="list"></div>
+<p><button id="clear" type="button">Clear all records</button></p>
+</main>
+<script>
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const money=n=>'₦'+n.toLocaleString('en-NG',{maximumFractionDigits:2});
+let rows=[],open=new Set();
+function calc(t){let c=0,l=0,r=0;for(const x of t){if(x.k==='Contribution')c+=x.a;else if(x.k==='Loan')l+=x.a;else r+=x.a}return{c,l,b:l-r,m:c-(l-r)}}
+function pairs(d,a){d.replaceChildren();for(const[k,v]of a)d.append(el('dt',k),el('dd',money(v)))}
+function draw(){
+ const all=calc(rows.flatMap(m=>m.t));
+ pairs($('tot'),[['Total contributions',all.c],['Loans outstanding',all.b]]);
+ const list=$('list');list.replaceChildren();
+ const q=$('q').value.toLowerCase();
+ for(const m of rows.filter(m=>m.name.toLowerCase().includes(q))){
+  const s=calc(m.t),d=el('details'),h=el('summary'),ok=s.m>=0;
+  d.open=open.has(m.id);d.ontoggle=()=>d.open?open.add(m.id):open.delete(m.id);
+  h.append(el('b',m.name+' '),el('span',ok?'Good standing':'Loan above contributions',ok?'mut':'bad'));
+  const dl=el('dl');pairs(dl,[['Contribution',s.c],['Loan taken',s.l],['Loan balance',s.b],['Main balance',s.m]]);
+  const f=el('form'),k=el('select'),a=el('input');
+  for(const o of['Contribution','Loan','Repayment'])k.append(el('option',o));
+  Object.assign(a,{type:'number',min:'0.01',step:'0.01',required:true,placeholder:'Amount'});
+  k.ariaLabel='Type';a.ariaLabel='Amount';
+  f.append(k,a,el('button','Save entry'));
+  f.onsubmit=e=>{e.preventDefault();const v=+a.value;
+   if(k.value==='Repayment'&&v>s.b){$('msg').textContent='Repayment is more than '+m.name+'’s loan balance.';scrollTo(0,0);return}
+   save(m.id,{name:m.name,t:[...m.t,{k:k.value,a:v,d:new Date().toISOString().slice(0,10)}]},f)};
+  const u=el('ul');for(const x of [...m.t].reverse())u.append(el('li',x.d+': '+x.k+' '+money(x.a)));
+  d.append(h,dl,f,el('b','History'),u);list.append(d)}
+}
+function store(){try{localStorage.setItem('coop',JSON.stringify(rows));return true}catch(e){return false}}
+function save(id,data,f){
+ rows=rows.filter(m=>m.id!==id).concat({id,...data}).sort((x,y)=>x.name.localeCompare(y.name));
+ $('msg').textContent=store()?'Saved on this device.':'This browser could not save the record.';f.reset();draw()}
+$('q').oninput=draw;
+$('add').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(n)save(crypto.randomUUID(),{name:n,t:[]},e.target)};
+const day='2026-12-23',tx=(k,a)=>({k,a,d:day});
+let raw=null;try{raw=localStorage.getItem('coop')}catch(e){}
+rows=raw?JSON.parse(raw):[['Ada Okafor',120000,50000,20000],['Bello Musa',80000,100000,10000],['Chidi Eze',200000,0,0],['Funke Adeyemi',150000,60000,60000],['Grace Bassey',95000,40000,15000]].map(([name,c,l,r],i)=>({id:'s'+i,name,t:[tx('Contribution',c),...(l?[tx('Loan',l)]:[]),...(r?[tx('Repayment',r)]:[])]}));
+$('clear').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete everything';return}
+ rows=[];store();delete b.dataset.sure;b.textContent='Clear all records';draw()};
+$('msg').textContent='Demo: records stay in this browser only.';draw();
+</script>
