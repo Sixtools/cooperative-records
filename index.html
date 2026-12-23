@@ -21,13 +21,17 @@ dl{display:grid;grid-template-columns:1fr auto;gap:.2rem;margin:.6rem 0;font-var
 </style>
 <main>
 <h1>Cooperative records</h1>
-<p class="mut" id="msg">Loading records…</p>
+<p class="mut" id="msg"></p>
+<form id="login"><input id="email" type="email" required placeholder="Email" aria-label="Email"><input id="pw" type="password" required placeholder="Password" aria-label="Password"><button>Sign in</button></form>
+<div id="app" hidden>
 <dl id="tot"></dl>
 <form id="add"><input id="name" required maxlength="80" placeholder="New cooperator’s name" aria-label="Name"><button>Add cooperator</button></form>
 <input id="q" placeholder="Search by name" aria-label="Search" style="width:100%">
 <div id="list"></div>
-<p><button id="clear" type="button">Clear all records</button></p>
+<p><button id="out" type="button">Sign out</button></p>
+</div>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 const money=n=>'₦'+n.toLocaleString('en-NG',{maximumFractionDigits:2});
@@ -55,16 +59,34 @@ function draw(){
   const u=el('ul');for(const x of [...m.t].reverse())u.append(el('li',x.d+': '+x.k+' '+money(x.a)));
   d.append(h,dl,f,el('b','History'),u);list.append(d)}
 }
-function store(){try{localStorage.setItem('coop',JSON.stringify(rows));return true}catch(e){return false}}
-function save(id,data,f){
- rows=rows.filter(m=>m.id!==id).concat({id,...data}).sort((x,y)=>x.name.localeCompare(y.name));
- $('msg').textContent=store()?'Saved on this device.':'This browser could not save the record.';f.reset();draw()}
+async function save(id,data,f){
+ const btn=f.querySelector('button');btn.disabled=true;
+ const x=data.t[data.t.length-1];
+ const {error}=await db.from('entries').insert({member_id:id,kind:x.k,amount:x.a});
+ if(error)$('msg').textContent='Not saved: '+error.message;else{f.reset();await load();$('msg').textContent='Saved.'}
+ btn.disabled=false}
 $('q').oninput=draw;
-$('add').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(n)save(crypto.randomUUID(),{name:n,t:[]},e.target)};
-const day='2026-12-23',tx=(k,a)=>({k,a,d:day});
-let raw=null;try{raw=localStorage.getItem('coop')}catch(e){}
-rows=raw?JSON.parse(raw):[['Ada Okafor',120000,50000,20000],['Bello Musa',80000,100000,10000],['Chidi Eze',200000,0,0],['Funke Adeyemi',150000,60000,60000],['Grace Bassey',95000,40000,15000]].map(([name,c,l,r],i)=>({id:'s'+i,name,t:[tx('Contribution',c),...(l?[tx('Loan',l)]:[]),...(r?[tx('Repayment',r)]:[])]}));
-$('clear').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete everything';return}
- rows=[];store();delete b.dataset.sure;b.textContent='Clear all records';draw()};
-$('msg').textContent='Demo: records stay in this browser only.';draw();
+// Supabase project settings
+const SUPABASE_URL='https://elspjolopuseyakndfxr.supabase.co';
+const SUPABASE_KEY='sb_publishable_aH6PTX1A63WrJi0svCz2FQ_2eFi_blv';
+let db;
+async function load(){
+ const {data,error}=await db.from('members').select('id,name,entries(id,kind,amount,created_at)').order('name');
+ if(error){$('msg').textContent='Could not load: '+error.message;return}
+ rows=data.map(m=>({id:m.id,name:m.name,t:m.entries.sort((a,b)=>a.id-b.id).map(e=>({k:e.kind,a:+e.amount,d:e.created_at.slice(0,10)}))}));
+ draw()}
+async function show(session){
+ $('login').hidden=!!session;$('app').hidden=!session;
+ if(!session){rows=[];draw();return}
+ $('msg').textContent='';await load()}
+$('add').onsubmit=async e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;
+ const {error}=await db.from('members').insert({name});
+ if(error)$('msg').textContent='Not saved: '+error.message;else{e.target.reset();await load()}};
+$('login').onsubmit=async e=>{e.preventDefault();
+ const {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('pw').value});
+ if(error){$('msg').textContent='Sign in failed: '+error.message;return}
+ e.target.reset();show(data.session)};
+$('out').onclick=async()=>{await db.auth.signOut();$('msg').textContent='Signed out.';show(null)};
+if(!window.supabase||SUPABASE_URL.startsWith('PASTE'))$('msg').textContent='Setup needed: add your Supabase URL and key.';
+else{db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);db.auth.getSession().then(r=>show(r.data.session))}
 </script>
