@@ -18,6 +18,7 @@ details{background:var(--card);border-bottom:1px solid var(--line);padding:.7rem
 summary{cursor:pointer}
 dl{display:grid;grid-template-columns:1fr auto;gap:.2rem;margin:.6rem 0;font-variant-numeric:tabular-nums}dd{margin:0;text-align:right}
 .mut{color:var(--mut)}.bad{color:var(--bad)}ul{padding-left:1.1rem}
+[hidden]{display:none!important}
 </style>
 <main>
 <h1>Cooperative records</h1>
@@ -57,7 +58,7 @@ function draw(){
    if(k.value==='Repayment'&&v>s.b){$('msg').textContent='Repayment is more than '+m.name+'’s loan balance.';scrollTo(0,0);return}
    save(m.id,{name:m.name,t:[...m.t,{k:k.value,a:v,d:new Date().toISOString().slice(0,10)}]},f)};
   const u=el('ul');for(const x of [...m.t].reverse())u.append(el('li',x.d+': '+x.k+' '+money(x.a)));
-  d.append(h,dl,f,el('b','History'),u);list.append(d)}
+  d.append(h,el('div','Date added: '+m.joined,'mut'),dl,f,el('b','History'),u);list.append(d)}
 }
 async function save(id,data,f){
  const btn=f.querySelector('button');btn.disabled=true;
@@ -71,9 +72,9 @@ const SUPABASE_URL='https://elspjolopuseyakndfxr.supabase.co';
 const SUPABASE_KEY='sb_publishable_aH6PTX1A63WrJi0svCz2FQ_2eFi_blv';
 let db;
 async function load(){
- const {data,error}=await db.from('members').select('id,name,entries(id,kind,amount,created_at)').order('name');
+ const {data,error}=await db.from('members').select('id,name,joined,entries(id,kind,amount,created_at)').order('name');
  if(error){$('msg').textContent='Could not load: '+error.message;return}
- rows=data.map(m=>({id:m.id,name:m.name,t:m.entries.sort((a,b)=>a.id-b.id).map(e=>({k:e.kind,a:+e.amount,d:e.created_at.slice(0,10)}))}));
+ rows=data.map(m=>({id:m.id,name:m.name,joined:m.joined,t:m.entries.sort((a,b)=>a.id-b.id).map(e=>({k:e.kind,a:+e.amount,d:e.created_at.slice(0,10)}))}));
  draw()}
 async function show(session){
  $('login').hidden=!!session;$('app').hidden=!session;
