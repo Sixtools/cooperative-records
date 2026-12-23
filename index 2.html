@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cooperative records</title>
+<meta name="claude:search" content="A cooperative society ledger. Add members, record contributions, loans and repayments, and see balances and each member’s history.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#f3f7f5;--card:#fff;--ink:#10261f;--mut:#566b63;--line:#cfddd6;--acc:#0b6b50;--on:#fff;--bad:#a3321f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1a16;--card:#15251f;--ink:#e6f1ec;--mut:#9db4aa;--line:#2b423a;--acc:#5ed0a8;--on:#06231a;--bad:#ff9b88;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1a16;--card:#15251f;--ink:#e6f1ec;--mut:#9db4aa;--line:#2b423a;--acc:#5ed0a8;--on:#06231a;--bad:#ff9b88;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1rem}
+h1{font:700 1.7rem Georgia,serif;margin:.3rem 0}
+input,select,button{font:inherit;padding:.6rem;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
+button{background:var(--acc);color:var(--on);border:0;font-weight:600}
+form{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}form>*{flex:1 1 8rem}
+details{background:var(--card);border-bottom:1px solid var(--line);padding:.7rem}
+summary{cursor:pointer}
+dl{display:grid;grid-template-columns:1fr auto;gap:.2rem;margin:.6rem 0;font-variant-numeric:tabular-nums}dd{margin:0;text-align:right}
+.mut{color:var(--mut)}.bad{color:var(--bad)}ul{padding-left:1.1rem}
+</style>
+<main>
+<h1>Cooperative records</h1>
+<p class="mut" id="msg"></p>
+<form id="login"><input id="email" type="email" required placeholder="Email" aria-label="Email"><input id="pw" type="password" required placeholder="Password" aria-label="Password"><button>Sign in</button></form>
+<div id="app" hidden>
+<dl id="tot"></dl>
+<form id="add"><input id="name" required maxlength="80" placeholder="New cooperator’s name" aria-label="Name"><button>Add cooperator</button></form>
+<input id="q" placeholder="Search by name" aria-label="Search" style="width:100%">
+<div id="list"></div>
+<p><button id="out" type="button">Sign out</button></p>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const money=n=>'₦'+n.toLocaleString('en-NG',{maximumFractionDigits:2});
+let rows=[],open=new Set();
+function calc(t){let c=0,l=0,r=0;for(const x of t){if(x.k==='Contribution')c+=x.a;else if(x.k==='Loan')l+=x.a;else r+=x.a}return{c,l,b:l-r,m:c-(l-r)}}
+function pairs(d,a){d.replaceChildren();for(const[k,v]of a)d.append(el('dt',k),el('dd',money(v)))}
+function draw(){
+ const all=calc(rows.flatMap(m=>m.t));
+ pairs($('tot'),[['Total contributions',all.c],['Loans outstanding',all.b]]);
+ const list=$('list');list.replaceChildren();
+ const q=$('q').value.toLowerCase();
+ for(const m of rows.filter(m=>m.name.toLowerCase().includes(q))){
+  const s=calc(m.t),d=el('details'),h=el('summary'),ok=s.m>=0;
+  d.open=open.has(m.id);d.ontoggle=()=>d.open?open.add(m.id):open.delete(m.id);
+  h.append(el('b',m.name+' '),el('span',ok?'Good standing':'Loan above contributions',ok?'mut':'bad'));
+  const dl=el('dl');pairs(dl,[['Contribution',s.c],['Loan taken',s.l],['Loan balance',s.b],['Main balance',s.m]]);
+  const f=el('form'),k=el('select'),a=el('input');
+  for(const o of['Contribution','Loan','Repayment'])k.append(el('option',o));
+  Object.assign(a,{type:'number',min:'0.01',step:'0.01',required:true,placeholder:'Amount'});
+  k.ariaLabel='Type';a.ariaLabel='Amount';
+  f.append(k,a,el('button','Save entry'));
+  f.onsubmit=e=>{e.preventDefault();const v=+a.value;
+   if(k.value==='Repayment'&&v>s.b){$('msg').textContent='Repayment is more than '+m.name+'’s loan balance.';scrollTo(0,0);return}
+   save(m.id,{name:m.name,t:[...m.t,{k:k.value,a:v,d:new Date().toISOString().slice(0,10)}]},f)};
+  const u=el('ul');for(const x of [...m.t].reverse())u.append(el('li',x.d+': '+x.k+' '+money(x.a)));
+  d.append(h,dl,f,el('b','History'),u);list.append(d)}
+}
+async function save(id,data,f){
+ const btn=f.querySelector('button');btn.disabled=true;
+ const x=data.t[data.t.length-1];
+ const {error}=await db.from('entries').insert({member_id:id,kind:x.k,amount:x.a});
+ if(error)$('msg').textContent='Not saved: '+error.message;else{f.reset();await load();$('msg').textContent='Saved.'}
+ btn.disabled=false}
+$('q').oninput=draw;
+// Paste your two Supabase values between the quotes
+const SUPABASE_URL='PASTE_PROJECT_URL';
+const SUPABASE_KEY='PASTE_PUBLISHABLE_KEY';
+let db;
+async function load(){
+ const {data,error}=await db.from('members').select('id,name,entries(id,kind,amount,created_at)').order('name');
+ if(error){$('msg').textContent='Could not load: '+error.message;return}
+ rows=data.map(m=>({id:m.id,name:m.name,t:m.entries.sort((a,b)=>a.id-b.id).map(e=>({k:e.kind,a:+e.amount,d:e.created_at.slice(0,10)}))}));
+ draw()}
+async function show(session){
+ $('login').hidden=!!session;$('app').hidden=!session;
+ if(!session){rows=[];draw();return}
+ $('msg').textContent='';await load()}
+$('add').onsubmit=async e=>{e.preventDefault();const name=$('name').value.trim();if(!name)return;
+ const {error}=await db.from('members').insert({name});
+ if(error)$('msg').textContent='Not saved: '+error.message;else{e.target.reset();await load()}};
+$('login').onsubmit=async e=>{e.preventDefault();
+ const {data,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('pw').value});
+ if(error){$('msg').textContent='Sign in failed: '+error.message;return}
+ e.target.reset();show(data.session)};
+$('out').onclick=async()=>{await db.auth.signOut();$('msg').textContent='Signed out.';show(null)};
+if(!window.supabase||SUPABASE_URL.startsWith('PASTE'))$('msg').textContent='Setup needed: add your Supabase URL and key.';
+else{db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);db.auth.getSession().then(r=>show(r.data.session))}
+</script>
